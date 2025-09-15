@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>🌱 Crop Suggestion App</title>
+  <style>
+    body { font-family: Arial, sans-serif; background: #f4f9f4; padding: 20px; }
+    h1 { text-align: center; color: #2d572c; }
+    form { display: flex; justify-content: center; margin-bottom: 20px; }
+    input { padding: 10px; font-size: 16px; width: 320px; border: 1px solid #ccc; border-radius: 5px; }
+    button { padding: 10px 15px; margin-left: 10px; border: none; background: #2d572c; color: white; border-radius: 5px; cursor: pointer; }
+    button:hover { background: #1e3d1d; }
+    #status { text-align: center; margin: 15px 0; font-weight: bold; }
+    .results { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 15px; }
+    .card { background: white; border-radius: 10px; padding: 15px; box-shadow: 0 2px 6px rgba(0,0,0,0.1); }
+    .card h2 { margin-top: 0; color: #2d572c; }
+  </style>
+</head>
+<body>
+  <h1>🌱 Smart Crop Recommendation</h1>
+  <form id="cropForm">
+    <input type="text" id="location" placeholder="Enter your location (e.g., Delhi, India)" required>
+    <button type="submit">Get Suggestions</button>
+  </form>
+  <div id="status"></div>
+  <div class="results" id="results"></div>
+
+  <script>
+    const form = document.getElementById("cropForm");
+    const resultsEl = document.getElementById("results");
+    const statusEl = document.getElementById("status");
+
+    // A helper function to find and extract JSON from a text string.
+    function extractJsonFromText(text) {
+        // This regular expression looks for a JSON block that starts with ```json
+        // and ends with ```. It captures the content between them.
+        const regex = /```json\s*([\s\S]*?)\s*```/;
+        const match = text.match(regex);
+        if (match && match[1]) {
+            try {
+                // Try to parse the captured content
+                return JSON.parse(match[1]);
+            } catch (err) {
+                console.error("Failed to parse JSON:", err);
+                return null; // Return null if parsing fails
+            }
+        }
+        return null; // Return null if no JSON block is found
+    }
+
+    form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const location = document.getElementById("location").value;
+        statusEl.textContent = "⏳ Fetching climate data and crop suggestions...";
+        resultsEl.innerHTML = "";
+
+        try {
+            const res = await fetch("/api/suggest", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ location })
+            });
+
+            if (!res.ok) {
+                const errorData = await res.json();
+                statusEl.textContent = "❌ " + (errorData.error || "An unknown error occurred.");
+                return;
+            }
+
+            const j = await res.json();
+            
+            // Use the new helper function to get the structured JSON data
+            const suggestionsData = extractJsonFromText(j.gemini_raw);
+
+            if (!suggestionsData || !suggestionsData.suggestions) {
+                statusEl.textContent = "❌ Gemini did not return a valid list of suggestions.";
+                resultsEl.innerHTML = `<p>${j.gemini_raw}</p>`;
+                return;
+            }
+
+            statusEl.textContent = "✅ Best crops for " + location + ":";
+            
+            // Now, map through the parsed and valid suggestions array
+            resultsEl.innerHTML = suggestionsData.suggestions.map(s => `
+                <div class="card">
+                    <h2>${s.crop}</h2>
+                    <p><b>Reason:</b> ${s.reason}</p>
+                    <p><b>Planting months:</b> ${s.planting_months}</p>
+                    <p><b>Tip:</b> ${s.tip}</p>
+                </div>
+            `).join("");
+
+        } catch (err) {
+            statusEl.textContent = "❌ A network or server error occurred.";
+            console.error(err);
+        }
+    });
+</script>
+</body>
+</html>
